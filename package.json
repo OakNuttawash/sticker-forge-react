@@ -1,57 +1,78 @@
 {
-  "name": "sticker-forge",
+  "name": "@skooldio/sticker-forge",
   "version": "0.1.0",
-  "private": true,
+  "description": "A peelable WebGL sticker engine with React and Tailwind-friendly DOM snapshots",
+  "keywords": [
+    "react",
+    "sticker",
+    "peel",
+    "webgl",
+    "three",
+    "tailwind"
+  ],
+  "author": "Skooldio",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./dist/react.js",
+  "module": "./dist/react.js",
+  "types": "./dist/types/src/react.d.ts",
+  "packageManager": "pnpm@11.15.1",
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=20.19.0"
   },
+  "exports": {
+    ".": {
+      "types": "./dist/types/src/react.d.ts",
+      "import": "./dist/react.js"
+    },
+    "./react": {
+      "types": "./dist/types/src/react.d.ts",
+      "import": "./dist/react.js"
+    },
+    "./core": {
+      "types": "./dist/types/src/core.d.ts",
+      "import": "./dist/core.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "third-party-licenses"
+  ],
+  "sideEffects": false,
   "scripts": {
-    "dev": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext dev --hostname 0.0.0.0",
-    "typecheck": "tsc --noEmit --incremental false",
-    "build:lib": "vite build --config vite.lib.config.ts",
-    "build:pages": "GITHUB_PAGES=true NEXT_PUBLIC_SITE_URL=https://sticker.oooo.so next build --webpack",
-    "build": "npm run typecheck && npm run build:lib && WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build",
-    "start": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext start",
-    "test": "npm run build && node --test tests/*.test.mjs",
-    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
-    "db:generate": "drizzle-kit generate"
+    "dev": "vite --config playground/vite.config.ts",
+    "build": "vite build --config vite.lib.config.ts && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "pnpm typecheck && pnpm test && pnpm build",
+    "release:check": "pnpm build && pnpm pack --dry-run"
+  },
+  "publishConfig": {
+    "registry": "https://asia-npm.pkg.dev/skooldio/private-npm-repo/"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
   },
   "dependencies": {
-    "@fortawesome/fontawesome-svg-core": "^7.3.1",
-    "@fortawesome/free-brands-svg-icons": "^7.3.1",
-    "@fortawesome/free-regular-svg-icons": "^7.3.1",
-    "@fortawesome/free-solid-svg-icons": "^7.3.1",
-    "@fortawesome/react-fontawesome": "^3.5.0",
-    "@huggingface/transformers": "^4.2.0",
-    "drizzle-orm": "0.45.2",
-    "gifenc": "^1.0.3",
-    "heic-decode": "^2.1.0",
-    "next": "16.2.6",
-    "prores-wasm-encoder": "^0.2.3",
-    "react": "19.2.6",
-    "react-dom": "19.2.6",
-    "three": "^0.185.1",
-    "tweakpane": "^4.0.5"
+    "html-to-image": "^1.11.13",
+    "three": "^0.185.1"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "1.37.1",
-    "@cloudflare/workers-types": "^4.20260702.1",
-    "@tailwindcss/postcss": "4.2.1",
-    "@types/node": "22.19.19",
-    "@types/react": "19.2.14",
-    "@types/react-dom": "19.2.3",
+    "@tailwindcss/vite": "^4.2.1",
+    "@types/node": "^22.19.19",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
     "@types/three": "^0.185.1",
-    "@vitejs/plugin-react": "6.0.2",
-    "@vitejs/plugin-rsc": "0.5.26",
-    "drizzle-kit": "0.31.10",
-    "eslint": "9.39.4",
-    "eslint-config-next": "16.2.6",
-    "react-server-dom-webpack": "19.2.6",
-    "tailwindcss": "4.2.1",
-    "typescript": "5.9.3",
-    "vinext": "0.0.50",
-    "vite": "8.0.13",
-    "wrangler": "4.92.0"
-  },
-  "type": "module"
+    "@vitejs/plugin-react": "^6.0.2",
+    "jsdom": "^26.1.0",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
+    "tailwindcss": "^4.2.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.0.13",
+    "vitest": "^3.2.4"
+  }
 }

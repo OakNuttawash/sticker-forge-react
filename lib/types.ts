@@ -1,4 +1,8 @@
-export type StickerSource = StickerTextSource | StickerSvgSource | StickerImageSource;
+export type StickerSource =
+  | StickerTextSource
+  | StickerSvgSource
+  | StickerImageSource
+  | StickerCanvasSource;
 
 export interface StickerRichTextRun {
   text: string;
@@ -36,6 +40,16 @@ export interface StickerImageSource {
   type: "image";
   /** Browser-decodable image URL, typically a data URL from a local upload. */
   src: string;
+  name?: string;
+}
+
+/**
+ * A browser canvas source. This is primarily used by the React adapter to
+ * install an already-rasterized DOM subtree without an encode/decode roundtrip.
+ */
+export interface StickerCanvasSource {
+  type: "canvas";
+  canvas: HTMLCanvasElement;
   name?: string;
 }
 
@@ -78,6 +92,25 @@ export interface StickerPeelOptions {
   release?: "reset" | "stay" | "snap";
 }
 
+export type StickerEdge = "left" | "right" | "top" | "bottom";
+
+export interface StickerInteractionOptions {
+  /** Restrict where a peel may begin. */
+  grabFrom?: StickerEdge | "any";
+  /** Lock the drag direction, or keep Sticker Forge's free-direction physics. */
+  peelToward?: StickerEdge | "free";
+  /** Progress required for `release: "snap"` to complete the peel. */
+  threshold?: number;
+}
+
+export interface StickerLayoutOptions {
+  /**
+   * `contain` keeps the original showcase framing. `fill` maps the sticker to
+   * the full renderer viewport and is intended for DOM overlays.
+   */
+  fit?: "contain" | "fill";
+}
+
 export interface StickerOptions {
   source?: StickerSource;
   outline?: StickerOutlineOptions;
@@ -85,6 +118,9 @@ export interface StickerOptions {
   peel?: StickerPeelOptions;
   back?: StickerBackOptions;
   sound?: StickerSoundOptions;
+  interaction?: StickerInteractionOptions;
+  layout?: StickerLayoutOptions;
+  motion?: "system" | "reduced" | "full";
   tilt?: number;
   wind?: number;
   quality?: "low" | "medium" | "high";
@@ -163,7 +199,14 @@ export const DEFAULT_STICKER_OPTIONS = {
     release: "snap" as const,
   },
   back: { color: "#f7f5f2", gloss: 0.7, roughness: 0.3 },
-  sound: { src: "", volume: 0.7, enabled: true },
+  sound: { src: "", volume: 0.7, enabled: false },
+  interaction: {
+    grabFrom: "any" as const,
+    peelToward: "free" as const,
+    threshold: 0.74,
+  },
+  layout: { fit: "contain" as const },
+  motion: "system" as const,
   tilt: -3,
   wind: 0.25,
   quality: "high" as const,
@@ -176,6 +219,9 @@ export type ResolvedStickerOptions = {
   peel: Required<StickerPeelOptions>;
   back: Required<StickerBackOptions>;
   sound: Required<StickerSoundOptions>;
+  interaction: Required<StickerInteractionOptions>;
+  layout: Required<StickerLayoutOptions>;
+  motion: "system" | "reduced" | "full";
   tilt: number;
   wind: number;
   quality: "low" | "medium" | "high";
@@ -193,6 +239,9 @@ export function resolveStickerOptions(
     peel: { ...base.peel, ...patch.peel },
     back: { ...base.back, ...patch.back },
     sound: { ...base.sound, ...patch.sound },
+    interaction: { ...base.interaction, ...patch.interaction },
+    layout: { ...base.layout, ...patch.layout },
+    motion: patch.motion ?? base.motion,
     tilt: patch.tilt ?? base.tilt,
     wind: patch.wind ?? base.wind,
     quality: patch.quality ?? base.quality,

@@ -1,4 +1,5 @@
 import type {
+  StickerCanvasSource,
   StickerImageSource,
   StickerOutlineOptions,
   StickerSource,
@@ -442,6 +443,36 @@ async function renderImageSource(source: StickerImageSource) {
   return { canvas, hasTransparency };
 }
 
+function renderCanvasSource(source: StickerCanvasSource) {
+  const sourceWidth = source.canvas.width;
+  const sourceHeight = source.canvas.height;
+  if (!sourceWidth || !sourceHeight) {
+    throw new Error("The canvas source has no drawable dimensions.");
+  }
+  const scale = Math.min(
+    1,
+    MAX_TEXTURE_EDGE / Math.max(sourceWidth, sourceHeight),
+  );
+  const width = Math.max(1, Math.round(sourceWidth * scale));
+  const height = Math.max(1, Math.round(sourceHeight * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) throw new Error("Canvas 2D is unavailable.");
+  context.clearRect(0, 0, width, height);
+  context.drawImage(source.canvas, 0, 0, width, height);
+  const pixels = context.getImageData(0, 0, width, height).data;
+  let hasTransparency = false;
+  for (let index = 3; index < pixels.length; index += 4) {
+    if (pixels[index] < 255) {
+      hasTransparency = true;
+      break;
+    }
+  }
+  return { canvas, hasTransparency };
+}
+
 function tintAlpha(source: HTMLCanvasElement, color: string) {
   const canvas = document.createElement("canvas");
   canvas.width = source.width;
@@ -600,6 +631,8 @@ export async function prepareArtwork(
   const rendered =
     source.type === "image"
       ? await renderImageSource(source)
+      : source.type === "canvas"
+        ? renderCanvasSource(source)
       : {
           canvas:
             source.type === "text"

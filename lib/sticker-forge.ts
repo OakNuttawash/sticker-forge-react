@@ -17,6 +17,7 @@ import {
   resolveStickerOptions,
   type ResolvedStickerOptions,
   type StickerInstance,
+  type StickerEdge,
   type StickerOptions,
   type StickerPlaybackMotion,
   type StickerPoint,
@@ -28,7 +29,11 @@ import {
 
 export type {
   StickerBackOptions,
+  StickerCanvasSource,
+  StickerEdge,
+  StickerInteractionOptions,
   StickerInstance,
+  StickerLayoutOptions,
   PreparedStickerSource,
   StickerImageSource,
   StickerOptions,
@@ -99,7 +104,6 @@ const OUTWARD_DIRECTION_LIMIT = -0.22;
 const MAX_DIRECT_RETURN_STEP_RATIO = 0.035;
 // Releasing a partially peeled sticker should reattach. The final quarter is
 // reserved for the deliberate, long pull that completes the detachment.
-const SNAP_DETACH_THRESHOLD = 0.74;
 const MAX_STICKER_WIDTH_PX = 760;
 const MAX_STICKER_HEIGHT_PX = 520;
 export const STICKER_ENTRANCE_DURATION_MS = 720;
@@ -131,6 +135,26 @@ type EdgeHit = {
   inward: THREE.Vector2;
 };
 
+function directionForEdge(edge: StickerEdge) {
+  switch (edge) {
+    case "left":
+      return new THREE.Vector2(-1, 0);
+    case "right":
+      return new THREE.Vector2(1, 0);
+    case "top":
+      return new THREE.Vector2(0, 1);
+    case "bottom":
+      return new THREE.Vector2(0, -1);
+  }
+}
+
+function edgeForInwardDirection(direction: THREE.Vector2): StickerEdge {
+  if (Math.abs(direction.x) >= Math.abs(direction.y)) {
+    return direction.x >= 0 ? "left" : "right";
+  }
+  return direction.y >= 0 ? "bottom" : "top";
+}
+
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
@@ -160,6 +184,8 @@ function mergePublicOptions(
     peel: { ...current.peel, ...patch.peel },
     back: { ...current.back, ...patch.back },
     sound: { ...current.sound, ...patch.sound },
+    interaction: { ...current.interaction, ...patch.interaction },
+    layout: { ...current.layout, ...patch.layout },
   };
 }
 
@@ -234,6 +260,12 @@ class StickerRenderer implements StickerInstance {
     grabPoint: null,
     pointer: null,
   };
+
+  private prefersReducedMotion() {
+    if (this.options.motion === "reduced") return true;
+    if (this.options.motion === "full") return false;
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
 
   constructor(container: HTMLElement, options: StickerOptions = {}) {
     this.container = container;
@@ -502,6 +534,7 @@ class StickerRenderer implements StickerInstance {
     if (this.destroyed) return;
     const previousOutline = this.options.outline;
     const previousQuality = this.options.quality;
+    const previousLayoutFit = this.options.layout.fit;
     this.options = resolveStickerOptions(this.options, patch);
     this.applyOptionsToRenderer();
 
@@ -525,7 +558,11 @@ class StickerRenderer implements StickerInstance {
         });
       }, 70);
     }
-    if (this.options.quality !== previousQuality && this.artwork) {
+    if (
+      (this.options.quality !== previousQuality ||
+        this.options.layout.fit !== previousLayoutFit) &&
+      this.artwork
+    ) {
       this.updateMeshGeometry(this.artwork.aspect);
     }
     this.requestRender();
@@ -843,9 +880,10 @@ class StickerRenderer implements StickerInstance {
       this.viewHeight * 0.58,
       MAX_STICKER_HEIGHT_PX * worldUnitsPerPixel,
     );
-    let width = maxWidth;
-    let height = width / aspect;
-    if (height > maxHeight) {
+    let width = this.options.layout.fit === "fill" ? this.viewWidth : maxWidth;
+    let height =
+      this.options.layout.fit === "fill" ? this.viewHeight : width / aspect;
+    if (this.options.layout.fit !== "fill" && height > maxHeight) {
       height = maxHeight;
       width = height * aspect;
     }
@@ -1209,6 +1247,13 @@ class StickerRenderer implements StickerInstance {
     if (gradient.lengthSq() < 0.008) gradient.set(-edgeLocal.x, -edgeLocal.y);
     if (gradient.lengthSq() < 0.0001) gradient.set(1, 0);
     gradient.normalize();
+    const grabFrom = this.options.interaction.grabFrom;
+    if (
+      grabFrom !== "any" &&
+      edgeForInwardDirection(gradient) !== grabFrom
+    ) {
+      return null;
+    }
     return { local: edgeLocal, inward: gradient };
   }
 
@@ -1225,6 +1270,25 @@ class StickerRenderer implements StickerInstance {
       );
     }
     return Math.max(this.meshHeight * 0.35, maximum + this.meshHeight * 0.025);
+  }
+
+  private scaleDirectedPointerDistance(
+    distance: number,
+    maximumPointerDistance: number,
+  ) {
+    if (
+      this.options.layout.fit !== "fill" ||
+      this.options.interaction.peelToward === "free"
+    ) {
+      return distance;
+    }
+    // A directed DOM cover should be fully peelable within its own visible
+    // width/height. The physical curl projection can otherwise exceed a very
+    // wide strip's viewport by more than a screen width.
+    return (
+      distance *
+      (maximumPointerDistance / Math.max(this.grabExtent, 0.001))
+    );
   }
 
   private onPointerDown = (event: PointerEvent) => {
@@ -1250,8 +1314,13 @@ class StickerRenderer implements StickerInstance {
     this.pointerId = event.pointerId;
     this.grabOrigin.copy(hit.local);
     this.grabStart.copy(hit.local);
-    this.grabDirection.copy(hit.inward);
-    this.activeDirection.copy(hit.inward);
+    const configuredDirection = this.options.interaction.peelToward;
+    const initialDirection =
+      configuredDirection === "free"
+        ? hit.inward
+        : directionForEdge(configuredDirection);
+    this.grabDirection.copy(initialDirection);
+    this.activeDirection.copy(initialDirection);
     this.grabExtent = this.projectionExtent(
       this.grabOrigin,
       this.grabDirection,
@@ -1295,7 +1364,17 @@ class StickerRenderer implements StickerInstance {
     }
 
     event.preventDefault();
-    const drag = local.clone().sub(this.grabStart);
+    const rawDrag = local.clone().sub(this.grabStart);
+    const configuredDirection = this.options.interaction.peelToward;
+    const drag =
+      configuredDirection === "free"
+        ? rawDrag
+        : directionForEdge(configuredDirection).multiplyScalar(
+            Math.max(
+              0,
+              rawDrag.dot(directionForEdge(configuredDirection)),
+            ),
+          );
     const distance = drag.length();
     let pointerDistance = 0;
     let shouldReturnFromInvalidDirection = false;
@@ -1367,6 +1446,10 @@ class StickerRenderer implements StickerInstance {
         const maximumPointerDistance = this.peelModelForDepth(
           this.grabExtent,
         ).projection;
+        pointerDistance = this.scaleDirectedPointerDistance(
+          pointerDistance,
+          maximumPointerDistance,
+        );
         const targetDepth = this.solveCreaseDepth(pointerDistance);
         const returnDistance = this.creaseDepth - targetDepth;
         const shouldSmoothReturn =
@@ -1465,7 +1548,9 @@ class StickerRenderer implements StickerInstance {
         )
       : this.state.progress;
     const shouldDetach =
-      release === "snap" && releaseProgress >= SNAP_DETACH_THRESHOLD;
+      release === "snap" &&
+      releaseProgress >=
+        clamp(this.options.interaction.threshold, 0.05, 1);
     if (shouldDetach) {
       this.setCreaseDepth(this.grabExtent);
       this.state.pointer = {
@@ -1482,9 +1567,7 @@ class StickerRenderer implements StickerInstance {
     this.peelAudio.end(this.state.progress);
     const shouldReset =
       release === "reset" || (release === "snap" && !shouldDetach);
-    const reducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
+    const reducedMotion = this.prefersReducedMotion();
     if (!shouldReset) {
       this.springActive = false;
       this.springVelocity = 0;
@@ -1502,6 +1585,7 @@ class StickerRenderer implements StickerInstance {
     });
     if (shouldDetach) {
       if (reducedMotion) {
+        this.emit("peelcomplete", { progress: 1 });
         this.reset();
         return;
       }
@@ -1520,15 +1604,66 @@ class StickerRenderer implements StickerInstance {
     if (!this.state.dragging) this.renderer.domElement.style.cursor = "default";
   };
 
+  private keyboardMotion(): StickerPlaybackMotion {
+    const peelToward =
+      this.options.interaction.peelToward === "free"
+        ? "right"
+        : this.options.interaction.peelToward;
+    const grabFrom =
+      this.options.interaction.grabFrom === "any"
+        ? peelToward === "right"
+          ? "left"
+          : peelToward === "left"
+            ? "right"
+            : peelToward === "top"
+              ? "bottom"
+              : "top"
+        : this.options.interaction.grabFrom;
+    const points: Record<StickerEdge, StickerPoint> = {
+      left: { x: 0, y: 0.5 },
+      right: { x: 1, y: 0.5 },
+      top: { x: 0.5, y: 0 },
+      bottom: { x: 0.5, y: 1 },
+    };
+    const target = { ...points[peelToward] };
+    if (peelToward === "left") target.x = -0.25;
+    if (peelToward === "right") target.x = 1.25;
+    if (peelToward === "top") target.y = -0.25;
+    if (peelToward === "bottom") target.y = 1.25;
+    return { origin: points[grabFrom], target };
+  }
+
   private onKeyDown = (event: KeyboardEvent) => {
     if (!this.state.ready) return;
     const increase = event.key === "ArrowUp" || event.key === "ArrowRight";
     const decrease = event.key === "ArrowDown" || event.key === "ArrowLeft";
-    if (!increase && !decrease && event.key !== " ") return;
+    const complete = event.key === " " || event.key === "Enter";
+    if (!increase && !decrease && !complete) return;
     event.preventDefault();
     this.peelAudio.unlock();
-    if (event.key === " ") {
-      this.reset();
+    if (complete) {
+      const previousProgress = this.state.progress;
+      this.emit("peelstart", {
+        amount: previousProgress,
+        progress: previousProgress,
+        origin: this.keyboardMotion().origin,
+      });
+      this.setPeelProgress(1, this.keyboardMotion());
+      this.emit("peelchange", { amount: 1, progress: 1 });
+      this.emit("peelend", {
+        amount: 1,
+        progress: 1,
+        willReset: false,
+      });
+      if (this.prefersReducedMotion()) {
+        this.emit("peelcomplete", { progress: 1 });
+        this.reset();
+      } else {
+        this.detachedExitActive = true;
+        this.detachedExitElapsed = 0;
+        this.detachedExitSpin = this.activeDirection.x >= 0 ? -0.42 : 0.42;
+        this.requestRender();
+      }
       return;
     }
     this.grabOrigin.set(-this.meshWidth / 2, 0);
@@ -1642,9 +1777,7 @@ class StickerRenderer implements StickerInstance {
       : 1 / 60;
     this.lastFrameTime = time;
 
-    const reducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
+    const reducedMotion = this.prefersReducedMotion();
     if (this.springActive && reducedMotion) {
       if (this.state.dragging) {
         this.setCreaseDepth(this.springTargetDepth);
@@ -1717,6 +1850,7 @@ class StickerRenderer implements StickerInstance {
         this.activeDirection.y * exitSpeed * delta;
       this.stickerMesh.rotation.z += this.detachedExitSpin * delta;
       if (this.detachedExitElapsed >= 0.46) {
+        this.emit("peelcomplete", { progress: 1 });
         this.startEntranceAnimation();
         return;
       }
@@ -1865,6 +1999,7 @@ export class StickerForgeElement extends HTMLElementBase {
         "peelstart",
         "peelchange",
         "peelend",
+        "peelcomplete",
         "cyclecomplete",
         "error",
       ]) {

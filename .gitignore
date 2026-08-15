@@ -2,6 +2,7 @@
 
 # dependencies
 /node_modules
+/.pnpm-store
 /.pnp
 .pnp.*
 .yarn/*
@@ -12,11 +13,6 @@
 
 # testing
 /coverage
-
-# next.js
-/.next/
-/.vinext/
-/out/
 
 # misc
 .DS_Store
@@ -35,8 +31,4 @@ yarn-error.log*
 .vercel
 
 # typescript
-next-env.d.ts
 /dist/
-/.wrangler/
-/outputs/
-/work/
