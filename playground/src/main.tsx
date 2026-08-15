@@ -402,7 +402,7 @@ function Playground() {
 
     if (mode === "reveal") {
       return `import { useState } from "react";
-import { PeelReveal } from "@skooldio/sticker-forge/react";
+import { PeelReveal } from "sticker-forge-react/react";
 
 ${coverCode}
 
@@ -440,7 +440,7 @@ export function MyPeelReveal() {
     }
 
     return `import { useState } from "react";
-import { PeelableSticker } from "@skooldio/sticker-forge/react";
+import { PeelableSticker } from "sticker-forge-react/react";
 
 ${coverCode}
 
@@ -812,7 +812,7 @@ export function MySticker() {
                 </header>
                 <p>
                   Generated from the current playground settings. Install
-                  <code> @skooldio/sticker-forge </code>
+                  <code> sticker-forge-react </code>
                   and paste this component into your Vite app.
                 </p>
                 <pre>
@@ -821,7 +821,7 @@ export function MySticker() {
                 <footer>
                   <span>
                     import from
-                    <code> @skooldio/sticker-forge/react</code>
+                    <code> sticker-forge-react/react</code>
                   </span>
                   <button onClick={copyCode}>
                     {copied ? "✓ Copied" : "Copy component"}

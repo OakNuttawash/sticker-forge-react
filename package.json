@@ -1,5 +1,5 @@
 {
-  "name": "@skooldio/sticker-forge",
+  "name": "sticker-forge-react",
   "version": "0.1.0",
   "description": "A peelable WebGL sticker engine with React and Tailwind-friendly DOM snapshots",
   "keywords": [
@@ -10,8 +10,16 @@
     "three",
     "tailwind"
   ],
-  "author": "Skooldio",
-  "license": "UNLICENSED",
+  "author": "Oak Nuttawash",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OakNuttawash/sticker-forge-react.git"
+  },
+  "homepage": "https://github.com/OakNuttawash/sticker-forge-react#readme",
+  "bugs": {
+    "url": "https://github.com/OakNuttawash/sticker-forge-react/issues"
+  },
   "type": "module",
   "main": "./dist/react.js",
   "module": "./dist/react.js",
@@ -50,7 +58,8 @@
     "release:check": "pnpm build && pnpm pack --dry-run"
   },
   "publishConfig": {
-    "registry": "https://asia-npm.pkg.dev/skooldio/private-npm-repo/"
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
   },
   "peerDependencies": {
     "react": ">=18",

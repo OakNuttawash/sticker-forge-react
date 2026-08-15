@@ -1,16 +1,23 @@
-# @skooldio/sticker-forge
+# sticker-forge-react
 
-Private React library for turning arbitrary JSX/Tailwind content into a
+React library for turning arbitrary JSX/Tailwind content into a
 realistic, peelable WebGL sticker.
 
 The React adapter snapshots the cover automatically, then hands the resulting
 canvas directly to the framework-independent Sticker Forge renderer. Content
 revealed underneath remains normal, interactive React DOM.
 
+## Credits
+
+The concept and WebGL peel implementation are inspired by
+[CatsJuice/sticker-forge](https://github.com/CatsJuice/sticker-forge), released
+under the MIT License. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for
+the retained attribution and license text.
+
 ## Install
 
 ```bash
-pnpm add @skooldio/sticker-forge
+pnpm add sticker-forge-react
 ```
 
 The package expects React 18 or newer. It is browser-only and intended for
@@ -19,7 +26,7 @@ client-side React applications such as Vite.
 ## Peel a React component
 
 ```tsx
-import { PeelableSticker } from "@skooldio/sticker-forge/react";
+import { PeelableSticker } from "sticker-forge-react/react";
 
 export function Ticket() {
   return (
@@ -47,7 +54,7 @@ must remain interactive should be placed in the revealed content instead.
 ## Reveal React content
 
 ```tsx
-import { PeelReveal } from "@skooldio/sticker-forge/react";
+import { PeelReveal } from "sticker-forge-react/react";
 
 export function ExamRoom({ unlocked, unlock }: Props) {
   return (
@@ -104,7 +111,7 @@ snapshots are handled automatically and deferred until an active gesture ends.
 The renderer remains available without React:
 
 ```ts
-import { createSticker } from "@skooldio/sticker-forge/core";
+import { createSticker } from "sticker-forge-react/core";
 
 const instance = await createSticker(element, {
   source: { type: "image", src: imageUrl },
@@ -130,13 +137,9 @@ The Vite/Tailwind playground includes the exam-room peel-to-reveal example.
 1. Update `version` in `package.json`.
 2. Add release notes to `CHANGELOG.md`.
 3. Run `pnpm release:check`.
-4. Authenticate npm for the Skooldio Artifact Registry.
+4. Authenticate your npm account and enable security-key/passkey 2FA.
 5. Run `pnpm publish`.
 
-The package publishes to:
-
-```text
-https://asia-npm.pkg.dev/skooldio/private-npm-repo/
-```
+The package publishes publicly to the npm registry.
 
 Only `dist`, license files, and third-party notices are included.
